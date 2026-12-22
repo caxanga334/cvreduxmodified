@@ -88,7 +88,7 @@ jobs:
         run: |
           rsync -rv ${{ env.BUILD_PATH }}/*.smx ${{ env.BINARY_PATH }}
           rsync -rv ${{ env.PROJECT_BASE_PATH }}/addons/sourcemod/configs/* ${{ env.CONFIGS_PATH }}
-          rsync -rv ${{ env.PROJECT_BASE_PATH }}/addons/sourcemod/scripting/* ${{ env.SOURCES_PATH }}
+          rsync -rv ${{ env.PROJECT_BASE_PATH }}/addons/sourcemod/scripting/*.sp ${{ env.SOURCES_PATH }}
           rsync -rv ${{ env.PROJECT_BASE_PATH }}/addons/sourcemod/translations/* ${{ env.LOC_PATH }}
 
       - name: Upload Artifact
