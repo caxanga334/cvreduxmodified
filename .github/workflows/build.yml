@@ -108,7 +108,7 @@ jobs:
       # Cache release package to be retreived by the create_release job
       - name: Cache Release Package
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         id: cache
         with:
           path: |
@@ -124,7 +124,7 @@ jobs:
 
     steps:
       - name: Retreive Release Package From Cache 1.12
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         id: cache2
         with:
           path: |
@@ -132,7 +132,7 @@ jobs:
           key: cvredux-${{ github.ref_name }}-1.12.x
 
       - name: Retreive Release Package From Cache 1.13
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         id: cache3
         with:
           path: |
