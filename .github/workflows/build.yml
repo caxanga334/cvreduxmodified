@@ -15,10 +15,9 @@ jobs:
       matrix:
         SM_VERSION: ['1.12.x', '1.13.x']
     env:
-      SOURCEFILES_PATH: ${{ github.workspace }}/sourcefiles
       TPINCLUDES_PATH: ${{ github.workspace }}/thirdparty/includes
       PROJECT_BASE_PATH: ${{ github.workspace }}/customvotes
-      BUILD_PATH: ${{ github.workspace }}/customvotes/scripting
+      BUILD_PATH: ${{ github.workspace }}/customvotes/addons/sourcemod/scripting
       PACKAGE_PATH: ${{ github.workspace }}/build/package
       CONFIGS_PATH: ${{ github.workspace }}/build/package/addons/sourcemod/configs
       BINARY_PATH: ${{ github.workspace }}/build/package/addons/sourcemod/plugins
