@@ -52,14 +52,6 @@ jobs:
           repository: Bara/Multi-Colors
           path: multicolors
 
-      - name: Fetch KZTimerGlobal
-        shell: bash
-        run: |
-          git clone https://bitbucket.org/kztimerglobalteam/kztimerglobal.git kztimerglobal --recurse-submodules --depth=1
-          cd kztimerglobal
-          ls -lah
-          rsync -rv ./scripting/include/kztimer.inc ${{ env.TPINCLUDES_PATH }}/
-
       - name: Create Folders
         run: |
           echo "Creating folders..."
@@ -68,6 +60,14 @@ jobs:
           mkdir -p ${{ env.BINARY_PATH }}
           mkdir -p ${{ env.LOC_PATH }}
           mkdir -p ${{ env.SOURCES_PATH }}
+
+      - name: Fetch KZTimerGlobal
+        shell: bash
+        run: |
+          git clone https://bitbucket.org/kztimerglobalteam/kztimerglobal.git kztimerglobal --recurse-submodules --depth=1
+          cd kztimerglobal
+          ls -lah
+          rsync -rv ./scripting/include/kztimer.inc ${{ env.TPINCLUDES_PATH }}/
 
       - name: Move Third-Party Includes
         run: |
