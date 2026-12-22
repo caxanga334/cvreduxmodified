@@ -13,23 +13,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        SM_VERSION: ['1.10.x', '1.11.x', '1.12.x', '1.13.x']
+        SM_VERSION: ['1.12.x', '1.13.x']
+    env:
+      SOURCEFILES_PATH: ${{ github.workspace }}/sourcefiles
+      TPINCLUDES_PATH: ${{ github.workspace }}/thirdparty/includes
+      PROJECT_BASE_PATH: ${{ github.workspace }}/customvotes
+      BUILD_PATH: ${{ github.workspace }}/customvotes/scripting
+      PACKAGE_PATH: ${{ github.workspace }}/build/package
+      CONFIGS_PATH: ${{ github.workspace }}/build/package/addons/sourcemod/configs
+      BINARY_PATH: ${{ github.workspace }}/build/package/addons/sourcemod/plugins
+      SOURCES_PATH: ${{ github.workspace }}/build/package/addons/sourcemod/scripting
+      LOC_PATH: ${{ github.workspace }}/build/package/addons/sourcemod/translations
 
     steps:
-      - uses: actions/checkout@v6.0.1
+      - name: Fetch Custom Votes
+        uses: actions/checkout@v7
+        with:
+          path: customvotes
 
-      - uses: benjlevesque/short-sha@v3.0
+      - uses: benjlevesque/short-sha@v5.0
         id: short-sha
-
-      - name: Set environment variables
-        run: |
-          SOURCEMOD_PATH=$GITHUB_WORKSPACE/addons/sourcemod
-          BUILD_PATH=$GITHUB_WORKSPACE/build
-          echo "SOURCEMOD_PATH=$SOURCEMOD_PATH" >> $GITHUB_ENV
-          echo "BUILD_PATH=$BUILD_PATH" >> $GITHUB_ENV
-          echo "SCRIPTS_PATH=$SOURCEMOD_PATH/scripting" >> $GITHUB_ENV
-          echo "INCLUDES_PATH=$SOURCEMOD_PATH/scripting/include" >> $GITHUB_ENV
-          echo "PLUGINS_PATH=$SOURCEMOD_PATH/plugins" >> $GITHUB_ENV
           
       - name: Setup SourcePawn Compiler ${{ matrix.SM_VERSION }}
         id: setup_sp
@@ -37,24 +40,17 @@ jobs:
         with:
           version: ${{ matrix.SM_VERSION }}
 
-      - name: Make Folders
-        run: |
-          mkdir include
-          mkdir -p include/multicolors
-        working-directory: ${{ env.SCRIPTS_PATH }}
+      - name: Fetch SourceBans++
+        uses: actions/checkout@v7
+        with:
+          repository: sbpp/sourcebans-pp
+          path: sbpp
 
-      - name: Get Include Files
-        run: |
-          echo "Begin downloading include files"
-
-          wget https://github.com/sbpp/sourcebans-pp/raw/refs/heads/php81/game/addons/sourcemod/scripting/include/sourcebanspp.inc -O sourcebanspp.inc
-          wget https://raw.githubusercontent.com/Bara/Multi-Colors/master/addons/sourcemod/scripting/include/multicolors.inc -O multicolors.inc
-          cd multicolors
-          wget https://raw.githubusercontent.com/Bara/Multi-Colors/master/addons/sourcemod/scripting/include/multicolors/colors.inc -O colors.inc
-          wget https://raw.githubusercontent.com/Bara/Multi-Colors/master/addons/sourcemod/scripting/include/multicolors/morecolors.inc -O morecolors.inc
-          echo "Done downloading include files."
-          ls -la
-        working-directory: ${{ env.INCLUDES_PATH }}
+      - name: Fetch MultiColors
+        uses: actions/checkout@v7
+        with:
+          repository: Bara/Multi-Colors
+          path: multicolors
 
       - name: Fetch KZTimerGlobal
         shell: bash
@@ -62,42 +58,46 @@ jobs:
           git clone https://bitbucket.org/kztimerglobalteam/kztimerglobal.git kztimerglobal --recurse-submodules --depth=1
           cd kztimerglobal
           ls -lah
-          rsync -rv ./scripting/include/kztimer.inc ${{ env.INCLUDES_PATH }}/
+          rsync -rv ./scripting/include/kztimer.inc ${{ env.TPINCLUDES_PATH }}/
+
+      - name: Create Folders
+        run: |
+          echo "Creating folders..."
+          mkdir -p ${{ env.TPINCLUDES_PATH }}
+          mkdir -p ${{ env.CONFIGS_PATH }}
+          mkdir -p ${{ env.BINARY_PATH }}
+          mkdir -p ${{ env.LOC_PATH }}
+          mkdir -p ${{ env.SOURCES_PATH }}
 
       - name: Move Third-Party Includes
         run: |
-          rsync -rv ${{ github.workspace }}/thirdparty/includes/* ${{ env.INCLUDES_PATH }}
+          rsync -rv ${{ github.workspace }}/multicolors/addons/sourcemod/scripting/include/* ${{ env.TPINCLUDES_PATH }}/
+          rsync -rv ${{ github.workspace }}/sbpp/game/addons/sourcemod/scripting/include/* ${{ env.TPINCLUDES_PATH }}/
 
       - name: Compile plugins
         run: |
           for file in customvotes.sp
           do
             echo -e "\nCompiling $file..."
-            spcomp -v2 -i include $file
+            spcomp -v2 -i include -i ${{ env.TPINCLUDES_PATH }}/ $file
           done
           echo "===OUT FILES==="
           ls
-        working-directory: ${{ env.SCRIPTS_PATH }}
+        working-directory: ${{ env.BUILD_PATH }}
 
-      - name: Post Build
+      - name: Package Files
         run: |
-          echo "Creating build folder"
-          mkdir build
-          mkdir -p build/addons/sourcemod/configs
-          mkdir -p build/addons/sourcemod/plugins
-          mkdir -p build/addons/sourcemod/translations
-          mv $SCRIPTS_PATH/customvotes.smx $BUILD_PATH/addons/sourcemod/plugins/customvotes.smx
-          mv $SOURCEMOD_PATH/configs/customvotes.cfg $BUILD_PATH/addons/sourcemod/configs/customvotes.cfg
-          mv $SOURCEMOD_PATH/translations/* $BUILD_PATH/addons/sourcemod/translations/
-          cd build
-          ls -la
+          rsync -rv ${{ env.BUILD_PATH }}/*.smx ${{ env.BINARY_PATH }}
+          rsync -rv ${{ env.PROJECT_BASE_PATH }}/addons/sourcemod/configs/* ${{ env.CONFIGS_PATH }}
+          rsync -rv ${{ env.PROJECT_BASE_PATH }}/addons/sourcemod/scripting/* ${{ env.SOURCES_PATH }}
+          rsync -rv ${{ env.PROJECT_BASE_PATH }}/addons/sourcemod/translations/* ${{ env.LOC_PATH }}
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v6.0.0
+        uses: actions/upload-artifact@v7
         with:
           name: cv-redux-${{ matrix.SM_VERSION }}-${{ steps.short-sha.outputs.sha }}
           path: |
-              ${{ env.BUILD_PATH }}/*
+              ${{ env.PACKAGE_PATH }}/*
 
       - name: Create Release Package
         if: startsWith(github.ref, 'refs/tags/')
@@ -109,11 +109,11 @@ jobs:
       # Cache release package to be retreived by the create_release job
       - name: Cache Release Package
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/cache@v5.0.1
+        uses: actions/cache@v5
         id: cache
         with:
           path: |
-            build/*.zip
+            build/package/*.zip
           key: cvredux-${{ github.ref_name }}-${{ matrix.SM_VERSION }}
 
   # Job for creating a release, waits for build_main to finish
@@ -125,7 +125,7 @@ jobs:
 
     steps:
       - name: Retreive Release Package From Cache 1.12
-        uses: actions/cache@v5.0.1
+        uses: actions/cache@v5
         id: cache2
         with:
           path: |
@@ -133,7 +133,7 @@ jobs:
           key: cvredux-${{ github.ref_name }}-1.12.x
 
       - name: Retreive Release Package From Cache 1.13
-        uses: actions/cache@v5.0.1
+        uses: actions/cache@v5
         id: cache3
         with:
           path: |
@@ -141,7 +141,7 @@ jobs:
           key: cvredux-${{ github.ref_name }}-1.13.x
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2.5.0
+        uses: softprops/action-gh-release@v3
         with:
           name: "Custom Votes Redux Modified ${{ github.ref_name }}"
           generate_release_notes: true
