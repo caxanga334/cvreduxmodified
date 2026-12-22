@@ -8,7 +8,7 @@
 #tryinclude <afk_manager>
 // ====[ DEFINES ]=============================================================
 #define PLUGIN_NAME "Custom Votes"
-#define PLUGIN_VERSION "1.19.7U"
+#define PLUGIN_VERSION "1.19.8U"
 #define MAX_VOTE_TYPES 32
 #define MAX_VOTE_MAPS 2048
 #define MAX_VOTE_OPTIONS 32
@@ -16,8 +16,8 @@
 #pragma newdecls required;
 
 // ====[ HANDLES ]=============================================================
-Handle g_hArrayVotePlayerSteamID[MAXPLAYERS + 1][MAX_VOTE_TYPES];
-Handle g_hArrayVotePlayerIP[MAXPLAYERS + 1][MAX_VOTE_TYPES];
+Handle g_hTrieVotePlayerSteamID[MAXPLAYERS + 1][MAX_VOTE_TYPES];
+Handle g_hTrieVotePlayerIP[MAXPLAYERS + 1][MAX_VOTE_TYPES];
 Handle g_hArrayVoteOptionName[MAX_VOTE_TYPES];
 Handle g_hArrayVoteOptionResult[MAX_VOTE_TYPES];
 Handle g_hArrayVoteMapList[MAX_VOTE_TYPES];
@@ -375,37 +375,29 @@ public void OnClientConnected(int iTarget)
 			g_bVoteForOption[iTarget][iVote][iOption] = false;
 
 		g_bVoteForSimple[iTarget][iVote] = false;
-
-		if(g_hArrayVotePlayerSteamID[iTarget][iVote] != INVALID_HANDLE)
-			ClearArray(g_hArrayVotePlayerSteamID[iTarget][iVote]);
-
-		if(g_hArrayVotePlayerIP[iTarget][iVote] != INVALID_HANDLE)
-			ClearArray(g_hArrayVotePlayerIP[iTarget][iVote]);
+		ClearPlayerIdVoteTries(iTarget, iVote);
 	}
 
 	char strClientIP[MAX_NAME_LENGTH];
 	if(!GetClientIP(iTarget, strClientIP, sizeof(strClientIP)))
 		return;
 
-	char strSavedIP[MAX_NAME_LENGTH];
 	for(int iVoter = 1; iVoter <= MaxClients; iVoter++) if(IsClientInGame(iVoter))
 	{
 		for(int iVote = 0; iVote < g_iVoteCount; iVote++)
 		{
 			if(g_bVoteForTarget[iVoter][iVote][iTarget])
-				break;
-
-			if(g_hArrayVotePlayerIP[iVoter][iVote] == INVALID_HANDLE)
 				continue;
 
-			for(int iIP = 0; iIP < GetArraySize(g_hArrayVotePlayerIP[iVoter][iVote]); iIP++)
+			if(g_hTrieVotePlayerIP[iVoter][iVote] == INVALID_HANDLE)
+				continue;
+
+			bool vote;
+
+			if (GetTrieValue(g_hTrieVotePlayerIP[iVoter][iVote], strClientIP, vote))
 			{
-				GetArrayString(g_hArrayVotePlayerIP[iVoter][iVote], iIP, strSavedIP, sizeof(strSavedIP));
-				if(StrEqual(strSavedIP, strClientIP))
-				{
-					g_bVoteForTarget[iVoter][iVote][iTarget] = true;
-					break;
-				}
+				g_bVoteForTarget[iVoter][iVote][iTarget] = vote;
+				continue;
 			}
 		}
 	}
@@ -416,25 +408,22 @@ public void OnClientConnected(int iTarget)
 
 public void OnClientAuthorized(int iTarget, const char[] strTargetSteamId)
 {
-	char strClientAuth[MAX_NAME_LENGTH];
 	for(int iVoter = 1; iVoter <= MaxClients; iVoter++) if(IsClientInGame(iVoter))
 	{
 		for(int iVote = 0; iVote < g_iVoteCount; iVote++)
 		{
 			if(g_bVoteForTarget[iVoter][iVote][iTarget])
-				break;
-
-			if(g_hArrayVotePlayerSteamID[iVoter][iVote] == INVALID_HANDLE)
 				continue;
 
-			for(int iSteamId = 1; iSteamId < GetArraySize(g_hArrayVotePlayerSteamID[iVoter][iVote]); iSteamId++)
+			if(g_hTrieVotePlayerSteamID[iVoter][iVote] == INVALID_HANDLE)
+				continue;
+
+			bool vote;
+
+			if (GetTrieValue(g_hTrieVotePlayerSteamID[iVoter][iVote], strTargetSteamId, vote))
 			{
-				GetArrayString(g_hArrayVotePlayerSteamID[iVoter][iVote], iSteamId, strClientAuth, sizeof(strClientAuth));
-				if(StrEqual(strTargetSteamId, strClientAuth))
-				{
-					g_bVoteForTarget[iVoter][iVote][iTarget] = true;
-					break;
-				}
+				g_bVoteForTarget[iVoter][iVote][iTarget] = vote;
+				continue;
 			}
 		}
 	}
@@ -462,12 +451,7 @@ public void OnClientDisconnect(int iTarget)
 			g_bVoteForOption[iTarget][iVote][iOption] = false;
 
 		g_bVoteForSimple[iTarget][iVote] = false;
-
-		if(g_hArrayVotePlayerSteamID[iTarget][iVote] != INVALID_HANDLE)
-			ClearArray(g_hArrayVotePlayerSteamID[iTarget][iVote]);
-
-		if(g_hArrayVotePlayerIP[iTarget][iVote] != INVALID_HANDLE)
-			ClearArray(g_hArrayVotePlayerIP[iTarget][iVote]);
+		ClearPlayerIdVoteTries(iTarget, iVote);
 	}
 
 	for(int iVote = 0; iVote < MAX_VOTE_TYPES; iVote++)
@@ -545,8 +529,6 @@ public void OnClientDisconnect(int iTarget)
 	{
 		g_hCheckEmptyTimer = CreateTimer(0.2, Timer_CheckEmpty);
 	}
-	
-	
 }
 
 void CreateLogFile() // creates the log file in the system
@@ -878,9 +860,10 @@ public int MenuHandler_PlayersVote(Handle hMenu, MenuAction iAction, int iVoter,
 			return 0;
 		}
 
-		g_bVoteForTarget[iVoter][iVote][iTarget] = true;
 		if(!g_bVoteMultiple[iVote])
 		{
+			ClearPlayerIdVoteTries(iVoter, iVote);
+
 			for(int iClient = 1; iClient <= MaxClients; iClient++)
 			{
 				if(iClient != iTarget)
@@ -903,17 +886,7 @@ public int MenuHandler_PlayersVote(Handle hMenu, MenuAction iAction, int iVoter,
 			CPrintToChatAll("%s", strNotification);
 		}
 
-		if(!IsFakeClient(iTarget) && IsClientAuthorized(iTarget))
-		{
-			char strAuth[MAX_NAME_LENGTH];
-			GetClientAuthId(iVoter, AuthId_Steam2, strAuth, sizeof(strAuth));
-			PushArrayString(g_hArrayVotePlayerSteamID[iVoter][iVote], strAuth);
-		}
-
-		char strIP[MAX_NAME_LENGTH];
-		if(GetClientIP(iTarget, strIP, sizeof(strIP)))
-			PushArrayString(g_hArrayVotePlayerIP[iVoter][iVote], strIP);
-
+		RegisterPlayerTypeVote(iVoter, iVote, iTarget);
 		CheckVotesForTarget(iVote, iTarget);
 		Menu_ChooseVote(iVoter);
 	}
@@ -945,7 +918,8 @@ public void Vote_Players(int iVote, int iVoter, int iTarget)
 			}
 		}
 
-		g_bVoteForTarget[i][iVote][iTarget] = false;
+		UnregisterPlayerTypeVote(i, iVote, iTarget);
+
 		if(IsClientInGame(i) && !IsFakeClient(i) && i != iTarget && !IsAFKClient(i))
 		{
 			if(g_bVotePlayersTeam[iVote])
@@ -1080,7 +1054,8 @@ public int VoteHandler_Players(Handle hMenu, MenuAction iAction, int iVoter, int
 
 		if(StrEqual(strInfo, "Yes", false))
 		{
-			g_bVoteForTarget[iVoter][g_iCurrentVoteIndex][g_iCurrentVoteTarget] = true;
+			RegisterPlayerTypeVote(iVoter, g_iCurrentVoteIndex, g_iCurrentVoteTarget);
+
 			if(g_strVoteCallNotify[g_iCurrentVoteIndex][0])
 			{
 				char strNotification[255];
@@ -1098,7 +1073,8 @@ public int VoteHandler_Players(Handle hMenu, MenuAction iAction, int iVoter, int
 		}
 		else if(StrEqual(strInfo, "No", false))
 		{
-			g_bVoteForTarget[iVoter][g_iCurrentVoteIndex][g_iCurrentVoteTarget] = false;
+			UnregisterPlayerTypeVote(iVoter, g_iCurrentVoteIndex, g_iCurrentVoteTarget);
+
 			if(g_strVoteCallNotify[g_iCurrentVoteIndex][0])
 			{
 				char strNotification[255];
@@ -1130,7 +1106,7 @@ public int VoteHandler_Players(Handle hMenu, MenuAction iAction, int iVoter, int
 
 		for (int i = 1; i <= MaxClients; ++i)
 		{
-			g_bVoteForTarget[i][g_iCurrentVoteIndex][g_iCurrentVoteTarget] = false;
+			UnregisterPlayerTypeVote(i, g_iCurrentVoteIndex, g_iCurrentVoteTarget);
 		}
 
 		g_iCurrentVoteIndex = g_iCurrentVoteTarget = -1;
@@ -2393,16 +2369,16 @@ public void Config_Load()
 
 			g_bVoteForSimple[iVoter][iVote] = false;
 
-			if(g_hArrayVotePlayerSteamID[iVoter][iVote] != INVALID_HANDLE)
+			if(g_hTrieVotePlayerSteamID[iVoter][iVote] != INVALID_HANDLE)
 			{
-				CloseHandle(g_hArrayVotePlayerSteamID[iVoter][iVote]);
-				g_hArrayVotePlayerSteamID[iVoter][iVote] = INVALID_HANDLE;
+				CloseHandle(g_hTrieVotePlayerSteamID[iVoter][iVote]);
+				g_hTrieVotePlayerSteamID[iVoter][iVote] = INVALID_HANDLE;
 			}
 
-			if(g_hArrayVotePlayerIP[iVoter][iVote] != INVALID_HANDLE)
+			if(g_hTrieVotePlayerIP[iVoter][iVote] != INVALID_HANDLE)
 			{
-				CloseHandle(g_hArrayVotePlayerIP[iVoter][iVote]);
-				g_hArrayVotePlayerIP[iVoter][iVote] = INVALID_HANDLE;
+				CloseHandle(g_hTrieVotePlayerIP[iVoter][iVote]);
+				g_hTrieVotePlayerIP[iVoter][iVote] = INVALID_HANDLE;
 			}
 		}
 
@@ -2517,8 +2493,8 @@ public void Config_Load()
 
 				for(int iTarget = 1; iTarget <= MaxClients; iTarget++)
 				{
-					g_hArrayVotePlayerSteamID[iTarget][iVote] = CreateArray(MAX_NAME_LENGTH);
-					g_hArrayVotePlayerIP[iTarget][iVote] = CreateArray(MAX_NAME_LENGTH);
+					g_hTrieVotePlayerSteamID[iTarget][iVote] = CreateTrie();
+					g_hTrieVotePlayerIP[iTarget][iVote] = CreateTrie();
 				}
 			}
 			case VoteType_Map:
@@ -2577,6 +2553,56 @@ public void Config_Load()
 	LogMessage("Configuration file %s loaded.", g_strConfigFile);
 }
 
+// Sets a VoteType_Players vote in both the index-based array and long-term tries for restoring
+void RegisterPlayerTypeVote(int voter, int voteType, int target)
+{
+	g_bVoteForTarget[voter][voteType][target] = true;
+	char authId[MAX_AUTHID_LENGTH], ip[MAX_NAME_LENGTH];
+
+	if (!IsFakeClient(target))
+	{
+		if (GetClientAuthId(target, AuthId_Steam2, authId, sizeof(authId)))
+		{
+			SetTrieValue(g_hTrieVotePlayerSteamID[voter][voteType], authId, true);
+		}
+
+		if (GetClientIP(target, ip, sizeof(ip)))
+		{
+			SetTrieValue(g_hTrieVotePlayerIP[voter][voteType], ip, true);
+		}
+	}
+}
+
+// Unsets a VoteType_Players vote from both the index-based array and long-term tries for restoring
+void UnregisterPlayerTypeVote(int voter, int voteType, int target)
+{
+	g_bVoteForTarget[voter][voteType][target] = false;
+	char authId[MAX_AUTHID_LENGTH], ip[MAX_NAME_LENGTH];
+
+	if (GetClientAuthId(target, AuthId_Steam2, authId, sizeof(authId)))
+	{
+		RemoveFromTrie(g_hTrieVotePlayerSteamID[voter][voteType], authId);
+	}
+
+	if (GetClientIP(target, ip, sizeof(ip)))
+	{
+		RemoveFromTrie(g_hTrieVotePlayerIP[voter][voteType], ip);
+	}
+}
+
+void ClearPlayerIdVoteTries(int client, int voteType)
+{
+	if (g_hTrieVotePlayerSteamID[client][voteType] != null)
+	{
+		ClearTrie(g_hTrieVotePlayerSteamID[client][voteType]);
+	}
+	
+	if (g_hTrieVotePlayerIP[client][voteType] != null)
+	{
+		ClearTrie(g_hTrieVotePlayerIP[client][voteType]);
+	}
+}
+
 public bool CheckVotesForTarget(int iVote, int iTarget)
 {
 
@@ -2603,7 +2629,9 @@ public bool CheckVotesForTarget(int iVote, int iTarget)
 		}
 
 		for(int iVoter = 1; iVoter <= MaxClients; iVoter++)
-			g_bVoteForTarget[iVoter][iVote][iTarget] = false;
+		{
+			UnregisterPlayerTypeVote(iVoter, iVote, iTarget);
+		}
 
 		if(g_strVotePassNotify[iVote][0])
 		{
