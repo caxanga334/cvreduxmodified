@@ -392,13 +392,7 @@ public void OnClientConnected(int iTarget)
 			if(g_hTrieVotePlayerIP[iVoter][iVote] == INVALID_HANDLE)
 				continue;
 
-			bool vote;
-
-			if (GetTrieValue(g_hTrieVotePlayerIP[iVoter][iVote], strClientIP, vote))
-			{
-				g_bVoteForTarget[iVoter][iVote][iTarget] = vote;
-				continue;
-			}
+			GetTrieValue(g_hTrieVotePlayerIP[iVoter][iVote], strClientIP, g_bVoteForTarget[iVoter][iVote][iTarget]);
 		}
 	}
 
@@ -418,13 +412,7 @@ public void OnClientAuthorized(int iTarget, const char[] strTargetSteamId)
 			if(g_hTrieVotePlayerSteamID[iVoter][iVote] == INVALID_HANDLE)
 				continue;
 
-			bool vote;
-
-			if (GetTrieValue(g_hTrieVotePlayerSteamID[iVoter][iVote], strTargetSteamId, vote))
-			{
-				g_bVoteForTarget[iVoter][iVote][iTarget] = vote;
-				continue;
-			}
+			GetTrieValue(g_hTrieVotePlayerSteamID[iVoter][iVote], strTargetSteamId, g_bVoteForTarget[iVoter][iVote][iTarget]);
 		}
 	}
 
